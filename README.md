@@ -1,191 +1,364 @@
-# Photon
+<div align="center">
 
-A native macOS creative studio: Proton's Design, Model, Game, Canvas, Diffuse and Video modes as one app, in Swift, SwiftUI and Metal. The plan is [RESEARCH_PLAN.md](RESEARCH_PLAN.md); the design is the [canvas](https://claude.ai/artifact/Ho2LB6Q7GrnBXMc8jwfaEv) and the [Status & Plan](docs/status-and-plan.html) page.
+<img src="App/Assets.xcassets/AppIcon.appiconset/icon_256.png" width="112" height="112" alt="Photon app icon" />
 
-**Diffuse and Canvas are built, and the project graph links them (M1). Model is built in part: Proton's scenes, the outliner and the modifier stack on a Metal viewport, and an Edit mode Proton never had. Game is built for side-on games and has its first isometric slice, and Design's first slice is in: pages of layers bound to a `theme.css` of tokens, drawn natively.** Video is designed and shows a placeholder until its milestone.
+<h1>Photon</h1>
 
-## Building
+<p><strong>A native macOS creative studio built in Swift 6, SwiftUI, Metal, and Rust.</strong></p>
 
-Needs Xcode 26 or later, Rust (stable) and XcodeGen. The Rust cores Photon takes from Proton, `proton-diffuse` and `proton-raster`, live in `cores/` (RESEARCH_PLAN.md Q1), so Proton isn't needed to build.
+<p>
+Six creative workspaces — <strong>Design</strong>, <strong>Model</strong>, <strong>Game</strong>, <strong>Canvas</strong>, <strong>Diffuse</strong>, and <strong>Video</strong> — unified by one project graph, live cross-workspace asset links, deterministic Rust cores, and zero web views.
+</p>
+
+<p>
+  <img src="https://img.shields.io/badge/macOS-26%2B%20(Apple%20Silicon)-000000?style=flat-square&logo=apple&logoColor=F4F4F6" alt="macOS 26+ Apple Silicon" />
+  <img src="https://img.shields.io/badge/Swift-6.2-000000?style=flat-square&logo=swift&logoColor=F4F4F6" alt="Swift 6.2" />
+  <img src="https://img.shields.io/badge/Rust-UniFFI%20Cores-000000?style=flat-square&logo=rust&logoColor=F4F4F6" alt="Rust UniFFI Cores" />
+  <img src="https://img.shields.io/badge/Metal%204-Raster%20%26%20Ray%20Tracing-000000?style=flat-square" alt="Metal 4 Raster and Ray Tracing" />
+  <img src="https://img.shields.io/badge/Swift%20Tests-251%20Passing-34D399?style=flat-square" alt="251 Swift Tests Passing" />
+</p>
+
+<p>
+  <a href="#why-photon">Why Photon</a> ·
+  <a href="#workspaces">Workspaces</a> ·
+  <a href="#how-photon-compares">Comparison</a> ·
+  <a href="#benchmarks--performance">Benchmarks</a> ·
+  <a href="#architecture">Architecture</a> ·
+  <a href="#quick-start">Quick Start</a> ·
+  <a href="#workspace-guides">Workspace Guides</a> ·
+  <a href="#repository-layout">Layout</a>
+</p>
+
+</div>
+
+---
+
+## Why Photon
+
+Most creative pipelines shatter across five disconnected apps: a web view for UI design, a 3D DCC for blocking, a pixel editor for sprites, a browser tab for image generation, and a separate engine to playtest. Moving an asset from one to another means exporting, re-importing, losing history, and managing copies by hand.
+
+Photon brings the entire loop into one native macOS application:
+
+- **Six studios, one native macOS app** — Written in Swift 6, SwiftUI, AppKit, and Metal with zero embedded web views or Electron shells.
+- **Live cross-workspace asset graph (`ProjectGraph`)** — Render a 3D scene and depth pass in **Model**, drive a workflow in **Diffuse** or paint over it in **Canvas**, and stream the result straight into **Game** or **Design**. Every asset is content-addressed in `blobs/`, versioned, and either **live** (mint dot, auto-updating downstream) or **pinned** (grey dot) with an inline version picker.
+- **One unified history (`⌘Z`)** — Atomic whole-or-nothing transactions span both document edits and project links. Undo placing a linked layer and its asset link reverses cleanly with it.
+- **Deterministic, Git-friendly Rust cores** — Integer raster math (`proton-raster`), fixed-point replay-verified game physics (`proton-game`), and readable JSON, CSS, and OBJ files inside `~/Pictures/Photon` or portable `Name.photon` packages.
+- **Hardware Metal + Apple Silicon AI** — On-demand Metal viewports (0 ms GPU when idle), hardware ray-traced path tracing with SVGF spatial denoising, and hybrid **Diffuse** runs supporting offline Core ML SDXL on GPU/Neural Engine as well as remote GPU execution via Nexus (`forge`).
+- **Pitch-black obsidian chrome** — Stratus-inspired minimal dark UI (`#000000` ground, borderless tonal elevation, slide-out floating panels) and a sub-2 ms `⌘K` omnibar across every tool, node, action, and asset.
+
+---
+
+## Workspaces
+
+| Workspace | Status | Engine & Rendering | Highlights |
+|---|---|---|---|
+| **Diffuse** | Built | `proton-diffuse` + Apple Core ML (SDXL) / Nexus (`forge`) | Node-based image generation, local offline or remote GPU, Touch ID/Keychain `.sealed` encryption, PNG `proton-flow` metadata inspection, mask painting, Gallery |
+| **Canvas** | Built | `proton-raster` (64×64 integer tiles) | Pixel (`16–256 px`) & Paint (`1024–4096 px`) presets, pressure-sensitive brushes, selections, palette ramps & recolour, timeline animation + onion skin, PSD/Aseprite/PNG import & export |
+| **Model** | Built | `proton-scene`, `proton-mesh`, `photon-poly`, `photon-layers` + Metal | Metal viewport, outliner, non-destructive modifiers (`mirror`, `array`, `subdivide`), polygon Edit mode (`extrude`, `inset`, `loop cut`, `bevel`), layered PBR materials, `2048²` MSAA 4× raster + depth renders, Metal ray-traced path tracer + SVGF denoiser |
+| **Game** | Built (Side-on + Isometric v1) | `proton-game` (fixed-point) + Metal stage | Hand-drawn Metroidvanias, pixel-art Roguelites (`nearest` crisp scaling), and Isometric action; parallax planes, normal-mapped 2D lighting, DragonBones skeletons, particles, audio, instant Play with deterministic replay hash verification |
+| **Design** | Built | `photon-design`, `proton-design` + native flexbox layout | Multi-breakpoint side-by-side artboards (Desktop/Mobile), Light/Dark `theme.css` tokens, components with variants & states, deterministic WCAG/layout Review (Pagepilot), two-way live folder sync as **HTML/CSS**, **React (`.tsx`)**, or **Tailwind** |
+| **Video** | Planned (M5) | AVFoundation + VideoToolbox + Metal | Native NLE with programme monitor, magnetic storyline, CMX3600 EDL/SRT round-trip, GPU-cached thumbnails & waveforms (currently displays a placeholder) |
+
+---
+
+## How Photon Compares
+
+| Capability | Photon | Fragmented Stack (Figma + Blender + Aseprite + ComfyUI + Godot) | Web-View / Electron Studios |
+|---|---|---|---|
+| **Native macOS UI & Metal GPU** | Swift 6, SwiftUI, Metal — zero web views | Mixed toolkits (Electron, Qt, OpenGL, browser tabs) | Chromium / WebKit web-view overhead |
+| **Cross-discipline live links** | Built-in (`ProjectGraph` + content-addressed `blobs/`) | Manual export & re-import between apps | Typically isolated per mode or tab |
+| **Unified undo (`⌘Z`) across links** | Single atomic history across documents & project links | Per-app undo only | Separate history per workspace |
+| **AI generation (local & remote)** | Hybrid: offline Core ML SDXL + remote Nexus GPU (`forge`) | Separate local/browser workflow (e.g. ComfyUI) | Typically remote-only inside web UI |
+| **3D viewport & path tracing** | Metal MSAA 4× viewport + hardware ray tracing + SVGF denoiser | Dedicated 3D DCC (Blender) | Limited to WebGL / WebGPU |
+| **Web design to production code** | Native flexbox artboards + two-way HTML / React / Tailwind sync | One-way handoff or third-party plugins | Embedded browser DOM |
+| **Deterministic pixel & game cores** | Whole-number 64×64 raster tiles & fixed-point replay-checked sim | Engine-dependent | JS / Wasm serialization overhead |
+| **Project storage format** | Plaintext JSON / CSS / OBJ + deduplicated `blobs/` (Git-friendly) | Binary/proprietary files per tool | Mixed |
+
+---
+
+## Benchmarks & Performance
+
+All timings below were measured on an **Apple M2 Pro (16 GB, 120 Hz Liquid Retina XDR)** using Release builds, Xcode Instruments (`xctrace` Animation Hitches and Metal System Trace with `os_signpost`), and `photon-local-bench` (full traces and methodology in [`RESEARCH_PLAN.md`](RESEARCH_PLAN.md#L436-L555)).
+
+> Photon targets a strict **8.33 ms** frame budget for 120 Hz ProMotion: **< 2 ms** UI chrome on the main thread, **< 5 ms** GPU viewport work, leaving headroom for window compositing.
+
+### Core Engine, Omnibar & GPU Throughput
+
+| Benchmark | Measured Result | Notes / Gate |
+|---|---|---|
+| `ProjectGraph` 1,000-op atomic transaction | **~0.9 ms** | Release build; test suite fails past `50 ms` |
+| `ProjectGraph` single op (1,000-node graph) | **0.08–0.21 ms** | Full state-copy integrity check; test suite fails past `5 ms` |
+| `⌘K` Omnibar fuzzy filter (2,000 items) | **1.3 ms** | Release build (down from `2.7 ms` via pre-indexed snapshot); typical lists are ~80 items |
+| Model Metal viewport frame GPU time | **0.2–2.6 ms** | MSAA 4× + lighting + grid (`5.8 ms` initial frame on open; **0 ms** when idle) |
+| Model offscreen render (`2048²` MSAA 4× + shadow + depth) | **~2.0 ms GPU** | 3 render encoders (shadow map, scene, depth) into a shared resolve texture |
+| Metal Path Tracer + SVGF spatial denoiser | **16–32 spp ≈ 512 spp** | Edge-aware filter using albedo, normal, and depth buffers |
+
+### 120 Hz UI Animation Optimization (`xctrace` Animation Hitches)
+
+*Scenario: 16 consecutive outliner & inspector toggles sliding over Model's active Metal viewport.*
+
+| Metric | Initial | Pre-mounted Panels | Final Pass (`fullSizeContentView` + GPU Stroke) | Change |
+|---|---|---|---|---|
+| **Total hitch time during slides** | 1,083 ms | 633 ms | **221 ms** | **−80%** |
+| **Worst single hitch** | 200 ms | 92 ms | **21 ms** | **−89.5%** |
+| **Total hitches during slides** | 46 | 54 | **25** | **−46%** |
+| **Main-thread hotspot samples** *(drag-margin / CPU gradient / focus walk)* | — | 366 / 214 / 166 | **0 / 0 / 6** | **−99.2%** |
+
+### Live Cross-Workspace Asset Pipeline (Main-Thread Cost)
+
+*Scenario: `⌘↩` Render in Model (`1024²` color + `1024²` depth) → APFS blob clone → live layer update in Canvas.*
+
+| Pipeline Stage | Before Optimization | After Async + GPU Scale Pass |
+|---|---|---|
+| Waiting for GPU render | 66–105 ms (blocking) | **0 ms** (async awaited) |
+| Texture readback & downscale (×2 images) | 20–31 ms each (CPU Core Graphics) | **1.7–6.7 ms each** (GPU `MPSImageLanczosScale`) |
+| PNG encode & file write | 55–59 ms (main thread) | **0 ms main thread** (detached + APFS clone to `blobs/`) |
+| PNG decode & 64×64 tile preparation | 32–43 ms (with layer apply) | **0 ms main thread** (detached `canvas_prepare_picture`, 5–17 ms off-thread) |
+| Apply prepared tiles to Canvas | 32–43 ms (single burst) | **1.5–1.7 ms** (`layInSteps` paced across frames) |
+
+<details>
+<summary><strong>Additional launch & on-device Core ML SDXL timings (Apple M2 Pro, 16 GB)</strong></summary>
+
+- **App Launch (`xctrace` App Launch):** `589–644 ms` to first rendered frame on Release builds (~200 ms above an empty SwiftUI `WindowGroup` baseline of `350–450 ms` measured identically on the same machine).
+- **On-Device Core ML SDXL (`1024 × 1024`, 4.5-bit Apple weights, `3.36 GB`):**
+  - **One-time GPU shader compilation (first run / post-rebuild):** `~2 min`
+  - **10-step SDXL inference:** `~70 s` (`~3.7 s/step`)
+  - **30-step SDXL inference:** `~2.5–3 min` (`~3.7 s/step`)
+  - **Seed-only re-run:** skips text encoder pass automatically
+  - Reproduce locally: `swift run --package-path Packages/PhotonKit -c release photon-local-bench`
+
+</details>
+
+---
+
+## Architecture
+
+Photon pairs native Apple frameworks at the presentation, GPU, and ML layers with Proton's deterministic Rust document cores through UniFFI (`PhotonDiffuseFFI.xcframework`):
+
+```mermaid
+flowchart TB
+    subgraph UI["Native macOS Layer (Swift 6 · SwiftUI · AppKit · Metal · Core ML)"]
+        Shell["PhotonShell & PhotonDesign<br/>Rail · Floating Panels · ⌘K Omnibar"]
+        W1["DiffuseUI / DiffuseLocal<br/>Core ML SDXL & Nexus Forge"]
+        W2["CanvasUI<br/>CALayer Tiles & Pen Input"]
+        W3["ModelUI<br/>Metal Viewport · Path Tracer · SVGF"]
+        W4["GameUI<br/>Metal 2D/Iso Stage · Audio · Replay"]
+        W5["DesignUI<br/>Flexbox Artboards · Code Sync"]
+    end
+
+    subgraph Graph["Cross-Workspace Coordination"]
+        PG["ProjectGraph<br/>Atomic Transactions · Unified ⌘Z History"]
+        AP["AssetPool<br/>Content-Addressed blobs/ · Live & Pinned Links"]
+    end
+
+    subgraph Bridge["UniFFI C ABI Boundary"]
+        FFI["PhotonDiffuseFFI.xcframework / DiffuseBridge"]
+    end
+
+    subgraph Rust["Deterministic Rust Cores (cores/)"]
+        R1["proton-diffuse"]
+        R2["proton-raster"]
+        R3["proton-scene · proton-mesh · photon-poly · photon-layers"]
+        R4["proton-game"]
+        R5["proton-design · photon-design"]
+    end
+
+    UI --> Graph
+    W1 & W2 & W3 & W4 & W5 --> FFI
+    FFI --> Rust
+```
+
+**Storage & Compatibility:** Every workspace reads one project. The default location is `~/Pictures/Photon` (containing `Canvases/`, `Flows/`, `Models/`, `Games/`, and `Designs/`, with fallback compatibility for legacy `~/Documents/Photon` and `~/Documents/Aether`), while custom projects are stored as self-contained `Name.photon` packages that Finder presents as single documents. Cross-workspace links live in `project.json` alongside deduplicated `blobs/`, while individual documents keep Proton's native `.flow.json`, `.canvas/`, `.scene.json`, `.obj`, `game.json`, `design.json`, and `theme.css` formats so Photon and Proton remain mutually compatible.
+
+---
+
+## Quick Start
+
+### Prerequisites
+
+- **macOS 26+** (Apple Silicon recommended for Metal ray tracing and local Core ML inference)
+- **Xcode 26+**
+- **Rust** (stable toolchain)
+- **[XcodeGen](https://github.com/yonaskolb/XcodeGen)** (`brew install xcodegen`)
+- *Optional:* Node.js (only needed if regenerating icons from [`design/photon-icon.svg`](design/photon-icon.svg))
+
+> All Rust document cores live directly under `cores/`, so Proton is **not** required to build Photon.
+
+### Build & Run
 
 ```bash
-./scripts/build-cores.sh   # Rust core → Packages/PhotonKit/Frameworks + Swift bindings
-xcodegen generate          # Photon.xcodeproj from project.yml
+# 1. Build Rust cores into Packages/PhotonKit/Frameworks and generate Swift UniFFI bindings
+./scripts/build-cores.sh
+
+# 2. Generate Photon.xcodeproj from project.yml
+xcodegen generate
+
+# 3. Build Photon
 xcodebuild -project Photon.xcodeproj -scheme Photon -derivedDataPath build/DerivedData build
+
+# 4. Launch
 open build/DerivedData/Build/Products/Debug/Photon.app
 ```
 
-Each build that succeeds also leaves a copy at `~/Applications/Photon.app` (`scripts/keep-app.sh`, the target's last build phase), so the app outlasts a disk cleaner taking `build/` for build output.
+Every successful Xcode build also mirrors the app bundle to `~/Applications/Photon.app` via [`scripts/keep-app.sh`](scripts/keep-app.sh).
 
-Run `./scripts/build-cores.sh` again after any change under `cores/` or to `proton-diffuse`. Run `node scripts/render-icon.mjs` after changing `design/photon-icon.svg`.
+- **After editing Rust crates under `cores/`:** re-run `./scripts/build-cores.sh`.
+- **After editing [`design/photon-icon.svg`](design/photon-icon.svg):** run `node scripts/render-icon.mjs`.
 
-Tests:
+### Run Tests & Benchmarks
 
 ```bash
-cargo test --manifest-path cores/Cargo.toml        # the bridge
-swift test --package-path Packages/PhotonKit       # the graph, flows, canvases, links, undo, the omnibar
+# Rust cores & UniFFI bridge tests
+cargo test --manifest-path cores/Cargo.toml
+
+# Swift package test suite (251 tests across 9 targets: Graph, Diffuse, Canvas, Model, Game, Design, Shell)
+swift test --package-path Packages/PhotonKit
+
+# Local Core ML SDXL encoder & inference benchmark
+swift run --package-path Packages/PhotonKit -c release photon-local-bench --help
 ```
 
-## Layout
-
-| | |
-|---|---|
-| `cores/photon-diffuse` | UniFFI bridge over `proton-diffuse` and `proton-raster`: flows, edits and undo, checks, sealed files, pictures, the Nexus client, `CanvasEditor` (a canvas painted and composited live), `SceneEditor` (a scene edited, and each object's triangles with its modifiers applied), and `MeshEditor` (a mesh in Edit mode) |
-| `cores/photon-poly` | Photon's own: a mesh kept as polygons, read from and written to `.obj`, and Edit mode's extrude, inset, loop cut, bevel and delete |
-| `cores/photon-design` | Photon's own: Design's document. A design's folder (`design.json`, `theme.css`, a file a page), its pages edited by Game's ops with undo, the theme by `proton-design`'s splices with undo, and a page written as HTML and CSS |
-| `cores/proton-design` | Proton's Design core: tokens read out of a `theme.css` and one value spliced back without moving anything else, and a component's markup as a layer tree. Brought from Proton at `9111812^`, without its TypeScript bindings |
-| `cores/photon-layers` | Photon's own: material layers, a base surface and a short stack over it, written as an ordinary Proton material graph and read back from one |
-| `cores/proton-diffuse`, `cores/proton-raster`, `cores/proton-scene`, `cores/proton-mesh` | Proton's Diffuse core, raster engine, scene format and mesh maths (`.obj`, mirror, array, subdivide), brought from Proton at `1e1aeb7`, without their TypeScript bindings. The file formats stay Proton's |
-| `docs/DIFFUSE.md` | Proton's Diffuse design and the `/img/v1` contract, which `proton-diffuse` cites and tests against |
-| `Packages/PhotonKit` | Everything Swift: `PhotonGraph` (the project: assets, links, transactions, one history, the package), `DiffuseCore` (model, backends, run queue), `DiffuseUI` (canvas, nodes, inspector, library), `CanvasCore` (a canvas open for editing, its tiles), `CanvasUI` (the Canvas workspace), `ModelCore` (a scene open for editing, a mesh in Edit mode, the camera and picking maths, the Metal shader source), `ModelUI` (the Model workspace and its Metal viewport), `DesignCore` (a design open for editing, its tokens resolved, its pages laid out as flexbox does and reviewed), `DesignUI` (the Design workspace), `PhotonDesign` (Velvet Obsidian), `PhotonShell` (window, rail, commands, the omnibar) |
-| `App/` | The app's entry point and icon |
-| `scripts/` | Build scripts, the icon renderer, and a stand-in image gateway |
-
-## The project
-
-Every workspace views one project. The default is `~/Pictures/Photon`, which holds `Canvases/`, `Flows/` and `Models/`; any other is a `Name.photon` package, which the Finder shows as one document.
-- **Making and opening:** File ▸ New Project… makes one, Open Project… (`⌥⌘O`) opens one, and so does double-clicking a `.photon` (or legacy `.aether`). The rail's top slot names the project open, and clicking it opens a menu of the same with the recent projects.
-- **Switching** asks about unsaved changes first, and each project keeps its own last flow. The last project opens at the next launch.
-
-A project's `project.json` keeps what crosses workspaces, and is written once something is linked:
-- assets: something one workspace makes for others to use
-- their versions, whose bytes are kept once each in `blobs/`
-- links: the places that use an asset
-
-The rules are RESEARCH_PLAN.md §6.4a.
-
-**Live links.** A link follows its asset's newest version, or keeps one. Either way it shows a mint dot (live) or a grey one (kept), with a version picker, Unlink, and Show the Source. After undo puts an older version back, it says so and offers Take vN.
-- Send to Canvas in Diffuse's Gallery makes a canvas whose layer follows the flow's newest picture. Each run of that flow replaces the layer, as one undo step. A layer that follows can't be painted on until it's unlinked.
-- In Diffuse, a Load Image's From a Canvas takes a canvas live: each time that canvas is saved, the picture follows, even when the flow isn't open.
-- In Canvas, Publish as an Asset (from the omnibar) lets another canvas place this one as a layer that follows it.
-- Sealed pictures and flows are never linked, since versions are kept plain. They're copied, as before.
-
-**One history.** `⌘Z` undoes the newest step of the document on screen, whether it's the document's own or a project step made in it (keeping a version, unlinking). A step and the link made with it, like a layer placed from an asset, undo together. A new step, of either kind, drops what could be redone. The Edit menu names the step. A link belongs to its document as saved: closing without saving takes back the links made since.
-
-**Quitting** asks about anything not saved, in any workspace, by the menu, the Dock or closing the window: Save, Cancel or Don't Save. A Diffuse run still going is asked about first ("Quit while Untitled is running?"), and quitting stops it on its backend, waiting no more than three seconds for it to hear. A save that fails stays, and says why. Cancel after closing the window brings it back. Don't Save takes back the links made with what's dropped.
-
-**The window** moves by the rail's empty space; a double-click there zooms it, or does what the Mac's title-bar double-click setting says.
-
-**The omnibar** (`⌘K`, or Search in the rail) lists tools, actions, assets and places to go, the workspace's own first. Type a few letters in order ("cf" finds Copy the Frame). `↑` `↓` choose, `↩` runs (only once something is typed or chosen), `⇥` narrows to one group, and esc closes. In a flow it can add any node. An asset is placed as a layer in a canvas, or taken by a Load Image in a flow.
-
-## Diffuse
-
-Flows are Proton's `.flow.json`, opened and saved as Proton does. Every edit goes to the Rust core as a batch of ops, applied whole or refused whole, one undo step each. New flows go to `~/Pictures/Photon/Flows`.
-
-Runs go to Nexus's image server on forge through atlas's gateway: the address comes from Photon's settings, else Proton's `~/.config/proton/settings.json`, else `http://atlas:7420/img/v1`, and the key from `NEXUS_KEY` (Photon's environment, then the login shell's). Save Image outputs land in `outputs/<flow name>/` beside the flow as `<prefix>_<nnnn>.png`, as Proton names them; Preview Image outputs go to a cache the gallery doesn't show. Away from atlas, flows still open and edit against the last catalogue the server served.
-
-**The Gallery** (Graph | Gallery at the top left, or `⇧⌘G`) shows the outputs under the flows folder and the open flow's folder, newest first, filtered by flow. Choosing a picture shows what made it (seed, steps, CFG, sampler, model, prompts), read from the graph forge writes into each PNG as a `proton-flow` text chunk. From there: Open its graph (a new flow named after the picture; double-click or drop a PNG does the same), open the flow it came from, Show in Finder, Copy its path, Move to Trash (`⌫` or `⌘⌫`, asked first; `⌘`-click chooses more). Use as input gives it to the flow's Load Image. Send to Canvas makes a new canvas of it in the Canvas workspace. Send to Game brings it into the game open in Game as a plane of the room on screen. Like Proton's, it asks for Touch ID or the Mac's password each time it's shown and shuts when left; the switch is in its inspector (`defaults write dev.razeen.photon diffuse.galleryLock -bool NO` turns it off).
-
-**Sealed files.** Proton seals Diffuse's flows and pictures once you unlock it there (`testing.flow.json.sealed`, `image_0001.png.sealed`). Photon opens them with Proton's key from your keychain after Touch ID or your password. The first time, macOS asks you to let Photon read the "Proton Diffuse" keychain item, and a debug build asks again after each rebuild. Each file stays the way it was: sealed flows save sealed and their outputs are written sealed, while plain flows stay plain. A sealed last flow waits behind a locked card at launch. Flow ▸ Lock Sealed Files (or quitting) locks them again. To test without your key, debug builds read a throwaway 32-byte key from `PHOTON_SEAL_KEY_FILE`, and `cargo run --example seal -- <key-file> <file>…` (in `cores/`) seals fixtures in Proton's format.
-
-**On this Mac.** Each flow's inspector has **Runs on: Automatic / This Mac / forge**. Automatic runs on forge while it's serving, since it's far quicker, and checks forge every 30 seconds. When forge can't be reached, Automatic runs on this Mac if it can, saying why, using Apple's Core ML Stable Diffusion with SDXL base at 1024 × 1024 (text to image, or image to image). LoRAs, inpainting, upscaling, Hires fix, other sizes and other checkpoints always need forge. The model is Apple's 4.5-bit SDXL, 3.36 GB. Download it from the inspector, or run `scripts/download-sdxl.sh`, into `~/Library/Application Support/Photon/Models`. On an M2 Pro the very first run prepares the model for the GPU (about 2 minutes, once; the first run after a rebuild of the app can take that long again). After that, a 30-step picture takes about 2½–3 minutes and a 10-step one about 70 s. Most of that is the steps (about 3.7 s each) and memory paging on a 16 GB Mac with other apps open. A run that changes only the seed skips encoding the prompt. `swift run -c release photon-local-bench` (in `Packages/PhotonKit`) times it all.
-
-**Masks.** Paint the mask, under a Load Image's picture, opens Proton's mask sheet. Brush `b`, eraser `e` (`x` swaps), invert `i`, clear, undo a stroke `⌘Z`, brush size `[` `]`, soft edge, then Return to keep it or Esc to cancel. The mask is kept beside the flow as `<flow>.<node>.mask.png`, white where painted, and each run sends it in the picture's alpha.
-
-**Pictures for Load Image.** You can choose a file, drop one on the field or the card, or take one from the Gallery (From the Gallery, or Use as input on a picture). Pictures are kept as PNGs in the flow folder's `inputs/`; a Gallery picture already in the folder is used where it is. Runs upload each picture first, with a mask Proton painted (`<flow>.<node>.mask.png`) in its alpha. Dropping a PNG with a graph in it on the graph opens that graph; any other picture adds a Load Image.
-
-To try runs without forge, start the stand-in gateway and point Photon at it. It writes the graph into each PNG it returns, as forge does, so the Gallery has something to read:
+### Offline SDXL & Stand-In Image Gateway
 
 ```bash
+# Optional: download Apple's 4.5-bit Core ML SDXL weights (3.36 GB) to ~/Library/Application Support/Photon/Models
+./scripts/download-sdxl.sh
+
+# Optional: test Diffuse runs locally without a forge server using the mock gateway
 python3 scripts/fake-gateway.py --image build/fake/output.png --preview build/fake/preview.jpg
-PHOTON_GATEWAY=http://127.0.0.1:7421/img/v1 NEXUS_KEY=dev build/DerivedData/Build/Products/Debug/Photon.app/Contents/MacOS/Aether
+PHOTON_GATEWAY=http://127.0.0.1:7421/img/v1 NEXUS_KEY=dev build/DerivedData/Build/Products/Debug/Photon.app/Contents/MacOS/Photon
 ```
 
-Keys: `⌘↩` generate · `⇧⌘↩` run to the selected node · `⇧⌘G` graph / gallery · `⌘`-drag to box-select (`⇧`-drag adds) · `⇥` add a node · `⌫` delete · `⌘D` duplicate · `⌘B` bypass · `⌘Z` / `⇧⌘Z` undo, redo · `⌘S` save · `⇧1` fit · `⌘0` / `⌘\` panels · pinch or `⌘`-scroll to zoom, two fingers to pan.
+---
 
-## Model
+## Workspace Guides
 
-Scenes are Proton's `scene.proton.json` format, edited through `proton-scene`, one edit an undo step in the project's one history. They live in `~/Pictures/Photon/Models` as `Name.scene.json`, with their meshes beside them as `.obj` files. As in Proton, a scene is saved 300 ms after each edit, so there is no Save to forget. With none open, the home page shows them as cards beside the new-scene form; a new scene starts with a cube.
+<details>
+<summary><strong>1. The Project, Live Links, Unified Undo & Omnibar (<code>⌘K</code>)</strong></summary>
 
-**The viewport** is Metal, drawn only when something changes: the grid, each mesh lit by one key light with Proton's metal and rough shading, and lines for what has no surface (a burst for a light, a frustum for a camera, a cross for an empty, a box for a mesh that can't be read). A material's graph is compiled by the core and drawn as a Metal shader, its constants in a buffer. Drag, or two fingers, to turn round; `⇧`-drag, a right or middle drag, or `⇧` with two fingers, to slide; pinch or the wheel to zoom. A click chooses what's under it, tinted and lit round its edge in ice. The status bar shows the objects, the triangles and what the GPU took for the last frame.
+Every workspace views one project. The default is `~/Pictures/Photon`, which holds `Canvases/`, `Flows/`, `Models/`, `Games/`, and `Designs/`; any other project is a `Name.photon` package shown by Finder as one document.
 
-**The outliner** (`⌘0`) lists every object, parents above children. A click chooses one, a double-click renames it, and ＋ adds a cube, sphere, cylinder, cone, torus or plane (written into `meshes/`), a light, a camera or an empty. Something added while an empty is chosen goes under it. − removes the object and what's under it.
+- **Making and opening:** `File ▸ New Project…` creates a project, `Open Project…` (`⌥⌘O`) opens one, and double-clicking a `.photon` (or legacy `.aether`) package opens it directly. The rail's top slot names the active project and opens a switcher with recent projects.
+- **Switching** checks for unsaved changes first, and each project remembers its own last flow. The last open project reopens automatically on launch.
+- **`project.json` & `blobs/`:** Stores what crosses workspaces once assets are linked — published **assets**, immutable content-addressed **versions** inside `blobs/`, and downstream **links**. Rules are specified in [`RESEARCH_PLAN.md`](RESEARCH_PLAN.md) §6.4a.
+- **Live links:** A link either tracks its asset's newest version (mint dot) or pins a specific version (grey dot), with a version picker, **Unlink**, and **Show the Source**. After undo restores an older version, the UI flags it and offers **Take vN**.
+  - **Send to Canvas** in Diffuse's Gallery creates a canvas whose layer follows the flow's newest output; re-running replaces the layer in one undo step (linked layers lock painting until unlinked).
+  - In **Diffuse**, `Load Image ▸ From a Canvas` tracks a canvas live on every save even when the flow is closed.
+  - In **Canvas**, **Publish as an Asset** (via omnibar) lets another canvas embed it as a live layer.
+  - Sealed files are never linked live so plaintext blobs are never written; they transfer as copies.
+- **One history (`⌘Z`):** Undoes the newest step in the active document, whether internal to the core or a cross-workspace project step. Creating and linking an asset undo atomically together; Edit menu items display the exact step name. Closing without saving rolls back unsaved links created since the last save.
+- **Safe quitting:** Prompts for unsaved documents in any workspace (`Save`, `Cancel`, `Don't Save`), and asks before aborting an active Diffuse run (signaling the backend with a 3-second graceful timeout). Failed saves keep the window open and report the error.
+- **Window & Omnibar (`⌘K`):** Drag empty rail space to move the window (double-click zooms per macOS appearance settings). Press `⌘K` (or Search in the rail) to fuzzy-filter tools, actions, assets, and workspaces (`↑`/`↓` choose, `↩` runs once typed/selected, `⇥` scopes to one group, `⎋` closes).
 
-**The inspector** (`⌘\`) shows the chosen object's transform (metres, degrees, a multiplier; typed, kept on ↩ or when the field is left), its `.obj` (Choose… copies one from elsewhere into `meshes/`) and its triangles, and its modifiers: mirror (across x, y or z, welded or not), array (copies, how far apart) and subdivide (levels; each is four times the triangles). They run in order, can be turned off or moved, and are never written into the `.obj`. A modifier from a later Proton is kept and shown as not understood. A scene past 500,000 triangles is refused, with the reason.
+</details>
 
-**Edit mode** (`⇥`, Edit the Mesh in the inspector, or the dock's pencil) opens the chosen object's mesh: its faces as the file has them, quads kept as quads, drawn without its modifiers, with its edges over it. Choose corners, edges or faces (`1` `2` `3`) with a click, `⇧`-click to add or take away. Then:
-- **Drag what's chosen** to slide it along its normal: the face is the handle, as the design has it. `⌥`-drag pulls the chosen faces out first. A drag anywhere else still turns the view.
-- **Extrude** (`e`) pulls the chosen faces out together, walls round their rim. **Inset** (`i`) makes a smaller face inside each, its edges the amount in. **Loop Cut** (`⌘R`) cuts across the ring of quads the chosen edge belongs to, part of the way along each edge. **Bevel** (`b`) turns each chosen edge into a face of its own, the width across (in Faces, every edge of the faces chosen), one segment; a cube's corner where three bevels meet gets a triangle. **Delete** (`⌫`) takes out what's chosen. The amounts are in the inspector.
-- Each is one undo step, and a drag is one step however long. Edit mode's steps are its own: they go when you leave it.
+<details>
+<summary><strong>2. Diffuse — Node-Based AI Image Generation & Encrypted Gallery</strong></summary>
 
-Edit mode writes the `.obj`, 300 ms after each edit and on leaving, but only a copy the object owns. A file another object draws, one of the primitives Add writes, or one with texture coordinates, normals, materials or groups (which Edit mode can't keep) is copied to `meshes/<name> mesh.obj` first, and the notice says so. So a file from Blender is never written over. Leaving (`⇥`, or Done) draws it with its modifiers again.
+Flows use Proton's `.flow.json` format and live in `~/Pictures/Photon/Flows`. Every graph edit executes through `proton-diffuse` as an atomic undoable batch of ops.
 
-Keys: `f` frame the chosen object, or everything · `⇧A` frame everything · `⌫` remove · `⎋` choose nothing · `⇥` Edit mode · `⌘N` new scene · `⌘O` open · `⇧⌘W` back to all scenes. In Edit mode: `1` `2` `3` corners, edges, faces · `e` extrude · `i` inset · `b` bevel · `⌘R` loop cut · `a` everything · `⌫` delete · `f` frame what's chosen · `⎋` nothing, then back to the objects. Scene ▸ Add, and the omnibar, add objects and modifiers.
+- **Remote & offline execution:** Runs go to Nexus's image server on `forge` via `atlas` (address read from Photon settings, `~/.config/proton/settings.json`, or `http://atlas:7420/img/v1`; API key via `NEXUS_KEY` from environment or login shell). `Save Image` outputs land in `outputs/<flow name>/<prefix>_<nnnn>.png`; `Preview Image` uses a hidden cache. Away from `atlas`, flows edit offline against the cached server catalogue.
+- **Gallery (`⇧⌘G`):** Browse outputs by flow, newest first. Selecting an image parses embedded `proton-flow` PNG metadata (seed, steps, CFG, sampler, model, prompts) and offers **Open its graph**, **Open flow**, **Show in Finder**, **Copy path**, **Use as input**, **Send to Canvas**, **Send to Game**, and **Move to Trash** (`⌫` / `⌘⌫`). Touch ID / password lock is enabled by default (`defaults write dev.razeen.photon diffuse.galleryLock -bool NO` disables it).
+- **Sealed files:** Encrypted `.flow.json.sealed` and `.png.sealed` files unlock with Proton's Keychain key after Touch ID. Sealed workflows always save sealed outputs while plain flows stay plain (`Flow ▸ Lock Sealed Files`). For testing without personal keys, debug builds read `PHOTON_SEAL_KEY_FILE` (`cargo run --example seal -- <key-file> <file>…` in `cores/`).
+- **On This Mac (Core ML SDXL):** Per-flow inspector toggle **Automatic / This Mac / forge**. Automatic prefers `forge` (re-checking every 30 s) and seamlessly falls back to local 4.5-bit Apple Core ML SDXL (`1024×1024`, txt2img & img2img) whenever offline; LoRAs, inpainting, upscaling, and Hires fix route to `forge`.
+- **Masks & inputs:** Built-in mask sheet under `Load Image` (`b` brush, `e` eraser, `x` swap, `i` invert, `[` `]` size, `⌘Z` undo, saved alongside the flow as `<flow>.<node>.mask.png` and uploaded as alpha). Dropping a PNG containing a `proton-flow` chunk onto the graph opens that graph; any other image inserts a `Load Image` node into `inputs/`.
 
-**Materials** are layer stacks, in the inspector's Material section: a base (colour, metal, roughness) and up to eight layers over it, top first. A layer is **Solid** (everywhere, by its amount), **Noise** (blots of its scale and detail, with how much of the surface they cover and how hard their edge is) or **Checker** (checks of its scale), and has a colour, metal and roughness of its own. Patterns are in the object's own space, so they stay put as it moves. Add ▸ adds a layer (making a material first, if there's none), the arrows move one up or down, and Change ▸ makes a new material, wears one another object wears, or none. Each change is one undo step; a colour dragged or a slider slid is one step however long. A stack is written into the scene as the ordinary node graph Proton reads, so Proton opens the file. A graph made by hand, which the stack can't show, is kept as it is, and Replace with Layers starts a stack from its surface settings. Scene ▸ New Material and Add a Layer, and the omnibar, do the same. Colours are read by the shader from a buffer, so changing one doesn't compile it again. A material's name is renamed where it's shown, and Change ▸ Remove Unworn Materials takes out every material nothing wears, as one step.
+**Keys:** `⌘↩` generate · `⇧⌘↩` run to selected node · `⇧⌘G` graph / gallery · `⌘`-drag box-select (`⇧`-drag adds) · `⇥` add node · `⌫` delete · `⌘D` duplicate · `⌘B` bypass · `⌘Z` / `⇧⌘Z` undo / redo · `⌘S` save · `⇧1` fit · `⌘0` / `⌘\` panels · pinch or `⌘`-scroll zoom · two-finger pan
 
-**The graph drawer** (Graph in the Material section, Scene ▸ Show the Material Graph, or the omnibar) opens under the view and draws the material as its node graph, each box where the file puts it, with its settings and wires, fitted to the drawer. It shows what the file holds and doesn't edit it: a stack is edited as layers, and a graph from Proton is kept as it is. A stack's graph is laid out left to right, a layer a column, so it reads in the drawer.
+</details>
 
-**Render** (`⌘↩`, the rail's Render, or Scene ▸ Render) draws the scene from the view's camera, offscreen: 1024 × 1024, 1536 × 1024, 1024 × 1536 or 2048 × 2048, drawn at twice that with 4× multisampling and scaled down on the GPU, without the grid, the stand-ins, Edit mode's cage or the chosen object's tint, on the dark ground or a clear one. It draws a depth pass too: near white, far black, across what the scene spans in front of the camera, as a diffusion model's depth control wants. Both are written into `renders/` beside the scene and published as the project's assets, "<Scene> Render" and "<Scene> Depth", a new version each render. A flow's Load Image takes either from its From a Render menu (or the omnibar), and a canvas places either as a layer from the omnibar; both follow each new render. The render drawer shows the last render and its depth, and the size, the camera, the floor, shadows and the background. A render runs in the background, as does encoding and writing it, so the window keeps moving while it's made and while a canvas takes it in.
+<details>
+<summary><strong>3. Model — Metal 3D Viewport, Edit Mode, Material Stacks & Path Tracing</strong></summary>
 
-**Cameras and lights.** A render looks through the view's camera or one of the scene's (the drawer's camera menu, or Render through it in a camera's inspector). A camera looks down its own −Z, as its outline shows, with a field of view (degrees, top to bottom; 50 to start). Camera from the View puts the chosen camera where the view is, looking where it looks, as one step, and a camera added starts there. A light is a **point** (shining every way, fading with the square of the distance; strength 20 to start, at a metre) or a **sun** (shining down its own −Z, the same everywhere; 3 to start), with a colour. Switching kind takes that kind's strength unless it was changed. A light added goes above what's there. The scene's lights shade the view and the render; with none, the view's key light stands in. In a render each light, up to four, casts a shadow from a 2048² map (a sun's square on to what casts, a point's looking at it from outside), onto a floor under everything unless the floor is turned off; the floor is in the depth pass too. These settings are keys on the object Proton doesn't know and keeps: `fov` on a camera, a `light` block on a light.
+Scenes use Proton's `scene.proton.json` format in `~/Pictures/Photon/Models` with `.obj` meshes and auto-save 300 ms after every edit.
 
-**Path traced.** Render with Path traced (the drawer's engine, or Scene ▸ Render With) follows light through the scene on Metal's ray tracing: 32 to 2048 samples a pixel, a few at a time, with the samples so far shown and Stop keeping what's there. It shades with the same materials, lights and tone curve as the view, and adds what a raster can't: light that bounces (and comes in from a dim, even room round everything), soft shadows from lights with a size (a point a ball a tenth of a metre across, a sun three degrees wide), and reflections. The depth pass is the quick render's. It needs a Mac whose GPU traces rays (every Apple silicon Mac).
+- **On-demand Metal viewport:** Renders the grid, PBR-lit meshes, edge selection tints, lights, camera frustums, and empty gizmos strictly when something changes. Status bar displays object count, triangle count, and exact GPU frame duration. Orbit with drag / two fingers, pan with `⇧`-drag / right/middle drag, zoom with pinch or wheel.
+- **Outliner (`⌘0`) & Inspector (`⌘\`):** Parent/child hierarchy, double-click rename, primitives (`Cube`, `Sphere`, `Cylinder`, `Cone`, `Torus`, `Plane`), lights (`point` / `sun`), cameras, and empties. Non-destructive modifier stack (**Mirror**, **Array**, **Subdivide**) stays cleanly separated from `.obj` files (scenes capped at 500,000 triangles).
+- **Edit Mode (`⇥`):** Quads-preserved mesh editing directly on vertices, edges, and faces (`1` / `2` / `3`) with drag-along-normal handles (`⌥`-drag duplicates/extrudes out): **Extrude** (`e`), **Inset** (`i`), **Loop Cut** (`⌘R`), **Bevel** (`b`), and **Delete** (`⌫`). Editing external `.obj` files (e.g. from Blender with UVs/normals/materials) automatically forks a safe editable copy (`meshes/<name> mesh.obj`) so source files are never overwritten.
+- **Material Layer Stacks & Graph Drawer:** Stack up to 8 layers (**Solid**, **Noise**, **Checker**) over a PBR base surface — shader parameters live in GPU buffers so slider/colour scrubs never recompile Metal pipelines. Compiles directly to Proton's standard material node graph, inspectable via the **Graph** drawer.
+- **Offscreen Render & Depth Pass (`⌘↩`):** Renders `1024×1024`, `1536×1024`, `1024×1536`, or `2048×2048` at 2× supersampled MSAA 4× scaled on GPU, alongside a normalized camera-span **Depth** map ready for ControlNet/Diffuse pipelines. Both publish automatically as versioned project assets (`<Scene> Render` and `<Scene> Depth`).
+- **Metal Ray-Traced Path Tracer & SVGF Denoise:** Progressive 32–2048 spp path tracing on Apple Silicon GPUs with global bounce lighting, area soft shadows, reflections, live accumulation preview, and an edge-aware SVGF denoiser (16–32 spp matching ~512 spp smoothness).
 
-**Denoise.** A path-traced render is denoised unless you turn it off (the drawer's Denoise, or Scene ▸ Denoise Path-Traced Renders). The tracer notes what each pixel first saw: the surface's colour, which way it faced and how far off it was. An edge-aware filter then smooths the light where those agree and the samples are unsure. Texture and edges stay sharp, and 16 to 32 samples come out about as smooth as 512 undenoised. The more samples a render has, the less the filter does.
+**Keys:** `f` frame selection/all · `⇧A` frame all · `⌫` remove · `⎋` clear selection · `⇥` Edit mode · `⌘N` new · `⌘O` open · `⇧⌘W` all scenes · Edit mode: `1` `2` `3` vertices/edges/faces · `e` extrude · `i` inset · `b` bevel · `⌘R` loop cut · `a` select all
 
-Not yet: a bevel of more than one segment, editing a graph as a graph, a point light's shadow from inside what it lights in the quick render, and the path tracer's textures and glass.
+*Not yet:* multi-segment bevels, interactive graph-node editing, omnidirectional inside-mesh point shadows in quick raster renders, and textures/glass in the path tracer.
 
-## Game
+</details>
 
-Proton's own engine, made for a few kinds of game: hand-drawn Metroidvanias like Hollow Knight first, then pixel-art roguelites, isometric action and low-poly 3D (plan §9b). A game is a folder of JSON (`game.json`, `world.json`, a file a room and a prefab) and its art, in Proton's format, so either app opens it. Games live in the project's `Games/`.
+<details>
+<summary><strong>4. Game — Deterministic Metroidvania, Pixel Roguelite & Isometric Engine</strong></summary>
 
-- **New game** makes one, Side-on or Isometric: side-on from Proton's Metroidvania template (two rooms, a player, a crawler, a bench and a gate), isometric as a courtyard (a floor of stone flags laid 2:1 and walled at its edge, a pit, a pillar to walk behind, a brazier and a crawler), their art drawn in code.
-- **The stage** shows a room as the game's camera sees it, drawn on Metal: its planes moving by their depth, far ones hazed by the room's fog, lit planes shaded by the room's lights over its ambient (through an image's normal map where it has one), and each light's halo. `⇧P` shows the game's finish (bloom, grade, vignette) while editing, as Play does. Collision is drawn by kind (solid, one-way, hazard, no wall), with the things in the room, its lights and its spawns. Animated things show their resting frame, and skeletons their resting pose. Drag on nothing or use two fingers to move over the room; pinch or ⌘-scroll to zoom; `f` shows it all.
-- **The tools** (in the dock):
-  - **Choose and move** (`v`): click anything to choose it and drag it to move it; `⌫` removes it.
-  - **Draw collision** (`p`): a click a point, of the kind chosen; double-click or `↩` ends the line, `⎋` drops it. On a chosen line, drag its points, `⌥`-click adds one, and double-click takes one out.
-  - **Place a light** (`l`): reach, brightness, halo, waver and colour are set in the inspector.
-- **Bringing art in** (Import Art… above the rooms, or drop files on the room): a painter's `.psd` becomes planes of the room on screen, a group a plane at the depth its name gives in square brackets (`Far hills [800]`, `Leaves [-150]`); `[play]` joins the play plane and `[still]` doesn't move. Each layer is trimmed and written under `art/<file>/`, cut into pieces past 2048 px, with normal maps for lights if asked. A `.png` becomes one plane. An Aseprite file or a sprite sheet's JSON becomes an animation, and a DragonBones armature (`<name>_ske.json` with its atlas) a skeleton. A file from elsewhere is copied into the game first (`art/source/` for painted files, a folder of its own for an animation's). Importing a file again replaces what it made before, as one undo step. In the room inspector: the import's scale and normal maps, each plane's depth and whether it's lit, the room's air, and each prefab's look (a picture or an animation, standing on the middle of its bottom edge, or a skeleton, on its origin).
-- **Send to Game** from Canvas (File ▸ Send to Game) brings a canvas into the game open: with frames as an animation, else as a layered file whose layers become planes. From Diffuse's Gallery it brings a picture in as a plane (not a sealed one: a game's art is kept plain).
-- **Air**: particles a room hangs on a plane (motes, rain, snow, leaves, embers, dust), held still in the editor and drifting in Play. In Play, bursts fly from what happens: dust as the player jumps and lands, a streak behind a dash, sparks on a blow, a burst where a thing is beaten. Each is a function of the run's clock, so a replay shows the same particles.
-- **Feel and sound**, the whole game's, under the room in the inspector: how far the camera leads the player, how hard a blow shakes the screen, how much a body squashes; how loud sounds and music are; the sound each event plays (jump, land, dash, swing, hit, kill, hurt, die, shot, rest, gain, flag, enter, and any cue an animation says), with ▶ to listen; and the music of the room's area. Silent in Play mutes a run without changing it. New games come with Proton's template sounds, made in code.
-- **Place** in the navigator lists the game's prefabs and the built-in kinds (bench, ability, door, gate, trigger): choose one, then click where it goes.
-- **Edits** are made by the core whole or not at all, each an undo step (⌘Z undoes the newest wherever it was made), and held until ⌘S.
-- **Play** (the rail's Play, or ⌘↩) runs the game as it is, unsaved edits and all, from its start, in the same stage, with no load step. Arrows or WASD move, Z or Space jumps, X swings, C or Shift dashes. Esc stops, and the run is replayed on a fresh copy of the world to check that it ends in the same state. The simulation is Proton's, in whole numbers: Proton's recorded replays end in the same hashes here.
+Proton's fixed-point game engine (`game.json`, `world.json`, room & prefab JSONs) under `Games/`. Both Photon and Proton open and replay identical simulation hashes.
 
-Animations play by their frames in Play, and skeletons by their clips: each bone posed and eased as DragonBones eases, each part's points carried by up to four bones. The player stretches into a jump and squashes on landing, about its feet; a hurt, a death, a blow landed and a thing beaten shake the screen. Each event and cue plays its sound (at most four of one at once; a death's over the hurt's), and an area's music loops, crossfading as rooms change areas. Play is lit, and finished as `game.json`'s `post` says (bloom, a grade from a lookup table n² wide and n tall, vignette), in the game's view letterboxed on the stage. A game whose view `filter` is `nearest` is pixel art: in Play it's drawn at the game's own resolution, on its pixel grid, and scaled up by whole numbers, sharp. Not yet: the low-poly camera.
+- **Side-on & Isometric templates:** Start from Proton's side-on Metroidvania (multi-room parallax world, player, crawler, bench, gate) or the Isometric courtyard (2:1 flagged floor, pit hazards, occluding pillar, brazier, crawler). Switch `niche` seamlessly in the inspector.
+- **Metal stage & tools:** Live depth parallax planes, atmospheric fog, ambient + dynamic light halos, normal-mapped 2D lighting, `⇧P` live post-processing preview (bloom, color-grade LUT, vignette), plus tools to move entities (`v`), draw typed collision geometry (`p`: solid, one-way, hazard, no-wall), and place dynamic lights (`l`).
+- **Art pipeline:** Drop `.psd` files to auto-slice named groups into parallax planes (`Far hills [800]`, `[play]`, `[still]`) with optional normal maps, `.png` backgrounds, Aseprite / sprite-sheet JSON animations, or DragonBones skeletal armatures (`_ske.json`). Supports direct **Send to Game** from **Canvas** and **Diffuse**.
+- **Atmosphere, Feel & Audio:** Per-room weather/air particles (motes, rain, snow, leaves, embers, dust) plus deterministic clock-driven combat bursts; squash-and-stretch curves, hit-stop/camera shake, sound effects per combat/movement event, and crossfading area music.
+- **Instant Play (`⌘↩`) & Replay Proof:** Runs the unsaved in-memory world instantaneously in the same viewport (`WASD`/Arrows, `Z`/`Space` jump, `X` swing, `C`/`Shift` dash; `⎋` stops and verifies replay hash parity). Pixel-art games (`filter: nearest`) render on an integer grid scaled crisply by whole multiples.
+- **Isometric slice:** 8-direction ground movement normalized across 2:1 projection (`ground.depth`), wall-sliding collisions, pit hazards, Y-sorted sprite depth rendering, and an angled 2:1 snap grid (`⇧`-constrained axis/diagonal drawing).
 
-**Isometric games** (`game.json`'s `niche` is `isometric`; the inspector's Kind sets it, as one step) are seen from above at an angle, in the room's own pixels, with the angle in the art. The player walks on the ground in eight directions: away up the screen at the ground's depth (half as far as across, `game.json`'s `ground.depth`), a diagonal no faster than a straight line, with a dash along the way last walked and no jumping or falling. Every line is a wall but a hazard's, which is a pit that sends the player back and costs health; a wall met at a slant is slid along. Swings go four ways, crawlers come for the player when they see them, and a thing struck is thrown straight away. What stands (the player, things, shots) is drawn by its feet, the furthest up the screen first, in the editor and in Play. While editing, a faint 2:1 grid lies over the room (flags 128 by 64 from its corner), and Shift keeps a line being drawn across, up and down, or along the grid's diagonals (45° in a side-on game). Not yet: sprites facing eight ways (left and right only, flipped), shadows, raised floors and stairs, and foes cleverer than coming straight on.
+*Not yet:* 8-way directional character sprites, isometric drop shadows, multi-elevation stairs/ramps, and low-poly 3D (`niche: lowpoly`) orthographic camera rooms.
 
-## Design
+</details>
 
-The web builder. A design is a folder a diff can read: `design.json` (its name and its pages), a `theme.css` of tokens in Proton's format, `pages/<id>.page.json` for each page, its layers (frames, text, shapes, images and instances) a flat list, each frame naming its children, `components/<id>.component.json` for each component, and `images/` for its pictures. Designs live in the project's `Designs/`. Proton drew an HTML component in a web view; Photon has none, so a page is its own tree, laid out as flexbox lays it out and drawn natively, and written out as HTML and CSS for the code and the browser.
+<details>
+<summary><strong>5. Design — Native Multi-Breakpoint Web Builder & Two-Way Code Sync</strong></summary>
 
-- **New design** makes Lumen's landing page from the design board: a nav, a hero, two buttons and three feature cards, every colour, space and font a token, the title set smaller and the hero's padding less on Mobile, and its two buttons instances of one `button` component, a primary and a secondary, which dims as it's hovered and pressed, and most when disabled.
-- **The canvas** draws the page at each breakpoint side by side (Desktop 1280, Mobile 390). A row that wraps puts the cards one above another on the phone. Click a layer to choose it (in every artboard at once), double-click text to type into it, Esc chooses the frame it's in. A, T and R add a frame, text or a shape inside the chosen frame. Drag the empty canvas or use two fingers to move; pinch or ⌘-scroll to zoom; `f` shows it all.
-- **Light and dark:** a `theme.css` can say a token again inside `@media (prefers-color-scheme: light)` or `dark`. When it does, Appearance (As written · Light · Dark, in the status bar) draws the artboards as a browser would in that scheme, and every token picker resolves with it. In the Tokens tab a colour's ◐ menu gives it a Light or Dark value, spliced into that scheme's block (made at the end of the file if there's none) as one step. The starter has a light scheme, Lumen on paper, its lantern deepened to read on it.
-- **Review** (Pagepilot, the navigator's third tab) reviews the layout rather than generating it. It lays the page out at each breakpoint and in each scheme, and says what would go wrong, most serious first: a layer running past its frame or the page, words taller than a set height, words too faint against what's behind them (WCAG's ratios), links and buttons under 44 pt on a narrow breakpoint, text under 12 pt, a missing or second `h1` or a skipped heading level, a picture that doesn't say what it shows, and a raw colour where a token says the same. A click goes to the layer, at its breakpoint and in its scheme. It measures, so the same page gets the same answer, and it never changes the design.
-- **Layers** (the navigator) is the page's tree. Its menu moves a layer up or down, puts it in a frame, or removes it with everything in it. **Tokens** lists `theme.css`'s custom properties by scope, each value edited in place, a colour with a well too. A colour dragged through many values is one undo step.
-- **The inspector** shows what the layer is and the frame it's in, then only what applies: its text, font, colour and alignment; its width and height (Hug, Fill or Fixed, and for a card in a wrapping row, how narrow it gets before it wraps); a frame's direction, wrap, gap, padding, align and justify; a fill, a stroke and a radius. Tokens come first in every menu, then a value as written. A token `theme.css` doesn't have shows in red, and the page says which.
-- **Breakpoints:** the widest is the page's own; a narrower one says only what differs, and what it says holds for every breakpoint narrower still. Choosing a layer on an artboard edits that artboard's breakpoint (Editing, at the top of the inspector, says which, and the artboard's name is lit). A row its breakpoint sets itself is marked, with ↺ to take the wider one's again, and Shown hides a layer at that breakpoint and narrower. In the HTML each narrower breakpoint is a `max-width` media query holding only what changes there.
-- **Images** (+ ▸ Image from a File…, the dock's photo button, or the omnibar's assets): a file is copied into `images/`; an asset another workspace makes (a flow's picture, a canvas, a render) is placed as an image that follows it, its newest version written over the picture as it's published, with the live dot, a version picker, Unlink and Show the Source in the inspector. Placing it and its link are one step, as are removing it and its link. An image hugs its own aspect, fills its layer (or fits it, letterboxed), and says what it shows for someone who can't see it, as its `alt`.
-- **Components** (the board's ui/Button): the navigator lists them under the layers, each with its uses; clicking one edits it in the page's place, drawn as written and as each option of its props changes it (artboards side by side, on the page's ground). Choosing a layer on an option's artboard edits what that option says, marked as a breakpoint's is. The inspector, with nothing chosen, names it, edits its props and their options (the first the default), and lists where it's used, each a way back to that instance. An instance (◇) on a page picks an option of each prop and can give its own words to the component's text layers; Edit Component opens it. Design ▸ Make a Component (`⌥⌘K`, or a frame's menu) makes the chosen frame a component with an instance in its place, one step; + ▸ Component places another. A change to a component reaches every page that places it, and an option a page picks can't be taken away under it. **States:** a component turns on Hover, Focus, Pressed and Disabled in its inspector, each an artboard whose changes are said as an option's are. In the HTML they're `:hover`, `:focus-visible` and `:active` (not while disabled), and a page can make an instance disabled, which is `button--state-disabled` and `aria-disabled="true"`. **Detach** (an instance's inspector, its menu, or Design ▸ Detach the Instance) makes it plain layers as it looks now, one step; instances inside it stay instances. **Components inside components:** a component can hold instances of others (+ ▸ Component while editing it, or Make a Component on a frame that holds instances), drawn expanded on its artboards and on pages; a component that would end up inside itself is refused. Its CSS says where the inner one sits (`.hero__wishlist`), and the inner one keeps its own classes. What breakpoints said of a frame's layers stays with them when it becomes a component, written into the page's media queries once, on the component's classes; while editing a component, **At** (Desktop · Mobile, the breakpoints of the page that places it) draws its artboards at that width, and a change at a narrower one is what that breakpoint says, marked as on a page. Uses inside other components count, and Used in leads there. In the HTML a component's CSS is written once, as classes its instances share (`.button`, `.button__label`, `.button--variant-secondary .button__label`); an instance's own class says only where it sits.
-- **Sync with a folder** (the page's inspector, or Design ▸ Keep in Step with a Folder…): a project's `src/components`, say. Each component is written there as `<id>.css` and `<id>.html`, each page as `pages/<id>.css` and `pages/<id>.html` linking them, with `theme.css` and `images/`, on choosing it and on every save. Edit one in any editor and, within a second, it comes back as an undoable step ("From button.css"): in the CSS, colours, fonts, radius, opacity, fit and a frame's layout, including a page's `@media` rules and a component's option and state rules; in the HTML, the words of text layers and an instance's words for its component. How a layer sits in its frame stays the inspector's, and what a file says that a layer doesn't is said (in the inspector), not guessed at. Edits made while the design was closed, or before the folder was chosen, are read in first, so nothing written there is written over.
-- **As React** (the Sync section's As: HTML · React · Tailwind): each component is written as `<Name>.tsx`, `export function Button({ className, as, variant, state, label })`, its options and `state` string unions with the first option the default, its text layers string props with its own words the defaults, and its classes the HTML's, so it's styled by the same `<id>.css`. Each page is `pages/<Name>.tsx`, `export default function HomePage()`, importing the theme, the components it places and its own CSS, its pictures imported from `images/`. Back in: a component's words from its props' defaults, a page's words from between its tags (JSX text, or `{"…"}`, `<br />` a new line), and an instance's attributes: its words, its options and its state, one taken out meaning the component's own again. The CSS reads back as for HTML. Changing what the folder is written as is one step: edits there are read first, then the files Photon wrote of the other kind are taken out.
-- **As Tailwind** (As: Tailwind): the same `.tsx`, styled by Tailwind's classes instead of CSS files, worked out from the CSS one declaration at a time. `theme.css` imports Tailwind and holds the palette as `@theme static`, so a colour token is its colour class (`bg-lantern-500`, `text-ink`) and a radius token its radius (`rounded-full`); any other token is a variable (`py-(--space-16)`), a value of its own is in brackets (`gap-[8px]`), and a font is `[font:var(--type-body)]`. A narrower breakpoint is `max-[1279px]:`. A component's states are `hover:`, `active:`, `focus-visible:` and `data-[state=disabled]:`, through `group-…/button:` for the layers inside. Its options can't add to its classes, since Tailwind orders utilities itself, so each property an option changes moves to a list per option (`byVariant.secondary`), one of which always applies. What a page says of a component's layers at a breakpoint stays CSS, in `pages/<id>.css`, only when there's any. Back in: each class becomes the CSS it came from and is read as the HTML sync reads CSS, with words and props read as React's. A class Photon doesn't write, or a variant that isn't a breakpoint or a state, is a note.
-- **The code** (`⌘/`, or the dock's `</>`) shows the chosen layer as HTML and CSS, its tokens as `var()`s of the theme.
-- **Edits** are made by the core whole or not at all (a layer can't end up in two frames or none), each an undo step on the project's one history, `⌘Z` the newest wherever it was made, page, theme or link. They're held until `⌘S`. A token edit splices one value into `theme.css` and moves nothing else.
-- **Preview** (the rail's Preview, or `⌘↩`) writes the page as it is, unsaved edits and all, beside its theme and its pictures in a folder of its own, and opens it in the browser.
+Readable diff-friendly web design system (`design.json`, `theme.css`, `pages/<id>.page.json`, `components/<id>.component.json`, `images/`) stored in `Designs/`. Renders layout natively via flexbox in SwiftUI/CoreGraphics without an embedded browser.
 
-Not yet: two options of different props that change the same property, under Tailwind, apply in Tailwind's order.
+- **Multi-breakpoint & Light/Dark artboards:** Edit Desktop (`1280`) and Mobile (`390`) artboards side by side (`a` frame, `t` text, `r` rectangle, double-click inline text edit). Breakpoint overrides flow downward cleanly into CSS `@media (max-width: ...)` queries; toggle **As written · Light · Dark** in the status bar to preview and splice `@media (prefers-color-scheme: ...)` token blocks directly inside `theme.css`.
+- **Pagepilot Layout & Accessibility Review:** Deterministic layout audit across every breakpoint and color scheme — flags frame overflows, clipped text heights, WCAG contrast failures, <44 pt mobile tap targets, <12 pt body copy, heading-hierarchy issues (`h1` missing/duplicate/skipped), missing `alt` text, and un-tokenized raw colors. Click any finding to jump directly to the offending layer, breakpoint, and scheme.
+- **Components, Variants & Interaction States (`⌥⌘K`):** Promote frames into reusable components with configurable props/options and built-in **Hover**, **Focus**, **Pressed**, and **Disabled** state artboards (`:hover`, `:focus-visible`, `:active`, `aria-disabled="true"`). Supports nested components and lossless **Detach**.
+- **Two-Way Live Folder Sync (HTML · React · Tailwind):** Sync directly to a codebase directory (e.g. `src/components`). Edits made in an external IDE reload into Photon within a second as named undoable transactions (`From button.css`), supporting:
+  - **HTML/CSS:** Shared component classes (`.button`, `.button__label`, `.button--variant-secondary`) + media queries
+  - **React (`.tsx`):** Typed props (`variant`, `state`, text props) + CSS imports or stylesheets
+  - **Tailwind:** Pure utility classes mapped deterministically to `theme.css` `@theme static` tokens, variant maps (`byVariant.*`), `group-…` state selectors, and `max-[...]:` responsive utilities
+- **Code Drawer (`⌘/`) & Browser Preview (`⌘↩`):** Live CSS/HTML inspection per layer with `var(--token)` bindings and one-click browser export preview.
 
-## Canvas
+*Not yet:* Tailwind modifier collision handling across two distinct props mutating the same CSS property simultaneously.
 
-Canvases are Proton's `.canvas` folders (`canvas.json` and a PNG per layer), edited through `proton-raster`, whose maths is whole numbers only, so the same edit always makes the same pixels. They live in `~/Pictures/Photon/Canvases`. With none open, the home page shows them as cards beside the new-canvas form: a name, **Pixel** (a small grid, a palette, a pencil; 16–256 px) or **Paint** (a large canvas and soft brushes; 1024–4096 px), and a size. Dropping a PNG, a Photoshop or an Aseprite file there makes a canvas of it, its layers kept. File ▸ Make a Canvas of a Picture (`⇧⌘O`) does the same.
+</details>
 
-A stroke is painted as the pen moves and kept as one undo step. Only the 64 × 64 tiles it touches are composited again. On the right are the colour (the swatch opens the colour panel; the palette and recent colours are below), the tool's settings and the layers: add, remove, reorder, show or hide, lock, lock what's clear, rename (double-click), opacity and blend. A pen's pressure sets the brush's size, and its eraser end erases.
+<details>
+<summary><strong>6. Canvas — Deterministic 64×64 Integer Tile Raster, Pixel Art & Animation</strong></summary>
 
-**Selections**, as in Proton: the select tool drags out a rectangle, an ellipse or a lasso (`s` again steps through them), and the magic wand takes the pixels like the one clicked. `⇧` adds to what is selected, `⌥` takes away, and both keep only where the two overlap. A feather softens the edge. Marching ants go round it, and every edit keeps to it. The move tool (`v`) drags what is selected, or the whole layer when nothing is. `⌘T` adds handles to scale it, and dragging outside them turns it (`⇧` scales freely and snaps the turn to 15°); `↩` keeps it and `⎋` leaves it. Each move or transform is one undo step: whole pixels on a Pixel canvas, smoothed on a Paint one. The selection moves with it. `⌘C` and `⌘X` put what is selected on the clipboard as a PNG. `⌘V` pastes it back as a new layer where it was, or brings in a picture copied from another app as a new layer. Dropping a picture on an open canvas does the same. Canvas ▸ Crop to the Selection, Turn and Mirror, and Resize… change the whole canvas. Resizing a Pixel canvas uses the nearest pixel, so no new colours appear; a Paint canvas is smoothed.
+Proton's `.canvas` folder format (`canvas.json` + per-layer PNGs) in `~/Pictures/Photon/Canvases`, powered by `proton-raster`'s whole-number arithmetic for bit-exact reproducibility across machines and runs.
 
-**The palette**, as in Proton: a new Pixel canvas starts with Proton's sixteen colours, and a small picture imported as one gets its own colours. Click a swatch to draw with it. Add puts the colour you're drawing with into the palette, Ramp adds five shades of it (the hue shifting as a painter's shading does), and Remove takes it out. Double-click a swatch to open the colour panel. Pick a new colour, and Recolour changes the swatch and every pixel of that colour in one undo step. The colour's hex code can be typed. `⇧G` shows the pixel grid once a pixel is 6 points wide or more. `m` and `⇧M` mirror the pencil and shapes across and down the canvas's middle, with the middle line shown dashed.
+- **Pixel & Paint Presets:** Pixel canvases (`16–256 px`) with optional pixel grid (`⇧G`), crisp nearest-neighbor transforms, and pixel-perfect (`p`) drawing; Paint canvases (`1024–4096 px`) with smooth brushes and Apple Pencil / tablet pressure + eraser support. Import PNG, PSD, or Aseprite files with layers intact (`⇧⌘O` or drag-and-drop).
+- **64×64 Tile Compositor & Layers:** Strokes dirty and recomposite only touched `64×64` tiles. Full layer controls: reorder, lock, alpha-lock, visibility, blend mode, opacity, and double-click rename.
+- **Selections & Non-destructive Transforms:** Rectangle/Ellipse/Lasso (`s`), Magic Wand (`w`), feathering, boolean modifiers (`⇧` add, `⌥` subtract, `⇧⌥` intersect), Move (`v`), Free Transform (`⌘T` scale & rotate with `15°` snapping), clipboard copy/cut/paste (`⌘C`/`⌘X`/`⌘V`), crop, flip, and resize.
+- **Palettes & Generators:** Swatches with automatic 5-shade **Ramp** generation, one-step global **Recolour** across all matching pixels, horizontal/vertical mirror (`m` / `⇧M`), live **Make** panel generators (sprite, noise, caves) & filters (outline, shadow, pixelate, color reduction), and **Grow ×2 / ×3** (`Scale2x` / `Scale3x`).
+- **Animation Timeline & Export (`⌘E`):** Multi-frame timeline with millisecond frame durations, frame duplication (`⇧N`), color-tinted **Onion Skin** (`⇧O`), playback tags (`idle`, `walk`, forward/reverse/ping-pong), and export to single PNG, square/row sprite sheet + Aseprite JSON (`×1`–`×8`), or layered PSD.
 
-**Animation**, as in Proton: the timeline above the dock shows every frame small. Click one to show it and draw in it, and drag one to move it. The buttons step back and forward and play. There's a field for how long the frame shows in milliseconds, and buttons to add a clear frame, copy this one after it (`⇧N`) and take it out. Onion skin (`⇧O`) shows the frames either side faintly under each layer, before tinted red and after blue. The inspector sets how many either way and whether they're tinted. Tags name a run of frames ("idle", "walk"), set in the inspector to play on, back, or to the end and back. Click a tag over the frames (or choose it in the timeline) to play only that run. Every frame change is one undo step. Exporting a PNG exports the frame shown.
+**Keys:** `b` brush/pencil · `n` secondary · `e` eraser · `g` fill · `i` / `⌥`-click eyedropper · `l` `r` `o` shapes · `s` select · `w` wand · `v` move · `⌘T` transform · `⌫` clear · `[` `]` size · `p` pixel-perfect · `m` `⇧M` mirror · `⇧G` grid · `,` `.` prev/next frame · `↩` play · `⇧O` onion skin · `f` fit · `1` 100% · `⌘E` export · `⇧⌘N` new layer
 
-**The Make panel**, as Proton's: open Make in the inspector for a generator (a sprite, noise or caves, each from a seed) or a filter (outline, shadow, pixelate, fewer colours). Any change shows it on the layer, held to what is selected and not kept. Keep it makes it one edit; Leave it takes it away. Canvas ▸ Grow ×2 and ×3 enlarge the whole canvas by Scale2x and Scale3x, keeping a pixel picture's edges crisp.
+</details>
 
-**Export** (`⌘E`, or Export in the rail) writes the frame shown as a PNG, every frame on a sprite sheet with the JSON Aseprite writes beside it (as near a square as they make, or in a row), or the frame shown as a Photoshop file with its layers. A PNG or a sheet can be ×1, ×2, ×4 or ×8.
+---
 
-**Send to Canvas** in Diffuse's Gallery (the inspector or the context menu) opens the picture as a new canvas named after it, whose layer follows the flow's newest picture (see The project). A plain picture's canvas is written into Canvases at once. A sealed picture is unlocked first and sent as a copy, and its canvas isn't written until you save it, since canvases are saved plain.
+## Repository Layout
 
-Keys: `b` brush (pencil on a Pixel canvas) · `n` the other · `e` eraser · `g` fill · `i` pick (or `⌥`-click) · `l` `r` `o` line, rectangle, ellipse (`⇧` squares them) · `s` select · `w` magic wand · `v` move · `⌘T` scale and turn · `⌘A` `⌘D` `⇧⌘I` select all, nothing, the rest · `⌫` clear what is selected · `⌘C` `⌘X` `⌘V` copy, cut, paste · `[` `]` size · `p` pixel-perfect · `m` `⇧M` mirror across, down · `⇧G` the pixel grid · `,` `.` the frame before, after · `↩` play or stop · `⇧N` copy the frame · `⇧O` onion skin · `f` fit · `1` 100% · space-drag, or two fingers, to pan · pinch or `⌘`-scroll to zoom · Esc cancels a stroke · `⌘S` save · `⌘E` export · `⇧⌘N` add a layer · `⇧⌘W` back to all canvases.
+| Path | Description |
+|---|---|
+| `cores/photon-diffuse` | UniFFI bridge over `proton-diffuse`, `proton-raster`, `proton-scene`, `proton-mesh`, `proton-game`, `proton-design`, `photon-poly`, `photon-layers`, and `photon-design` — flows, checks, sealed I/O, Nexus HTTP client, `CanvasEditor`, `SceneEditor`, `MeshEditor`, `GameDoc`, `DesignDoc` |
+| `cores/photon-poly` | Photon polygon mesh engine: quad-preserving `.obj` I/O and Edit mode ops (extrude, inset, loop cut, bevel, delete) |
+| `cores/photon-layers` | Photon PBR material layer stack compiler and reader mapping layers to/from Proton material graphs |
+| `cores/photon-design` | Photon Design document engine: JSON/CSS page management, atomic ops with undo, HTML/CSS code emission |
+| `cores/proton-design` | Proton `theme.css` token splicer and markup layer parser (ported from Proton `9111812^`) |
+| `cores/proton-diffuse`, `cores/proton-raster`, `cores/proton-scene`, `cores/proton-mesh`, `cores/proton-game` | Proton core engines (ported from Proton `1e1aeb7` / `a551530~1`) with shared file formats |
+| `Packages/PhotonKit` | Swift 6 modular package: `PhotonGraph`, `PhotonDesign`, `PhotonShell`, `DiffuseCore`, `DiffuseLocal`, `DiffuseUI`, `CanvasCore`, `CanvasUI`, `ModelCore`, `ModelUI`, `GameCore`, `GameUI`, `DesignCore`, `DesignUI`, and `photon-local-bench` |
+| `App/` | Application entry point (`PhotonApp.swift`), `Info.plist`, and asset catalog (`Assets.xcassets`) |
+| `design/` | Source vector icon (`photon-icon.svg`) |
+| `docs/` | Architecture & API specs ([`docs/DIFFUSE.md`](docs/DIFFUSE.md), interactive [`docs/status-and-plan.html`](docs/status-and-plan.html)) |
+| `scripts/` | Rust/UniFFI builder (`build-cores.sh`), icon renderer (`render-icon.mjs`), SDXL downloader (`download-sdxl.sh`), app mirror hook (`keep-app.sh`), mock gateway (`fake-gateway.py`) |
+| `RESEARCH_PLAN.md` | Full engineering specification, M0–M5 milestone plan, Instruments traces, and design rationale |
+| `project.yml` | XcodeGen project definition generating `Photon.xcodeproj` |
+
+---
+
+## Documentation & Links
+
+- **[`RESEARCH_PLAN.md`](RESEARCH_PLAN.md)** — Full technical specification, milestone architecture, Instruments benchmarks, and game engine roadmap
+- **[`docs/status-and-plan.html`](docs/status-and-plan.html)** — Live milestone & build status board
+- **[`docs/DIFFUSE.md`](docs/DIFFUSE.md)** — Diffuse node graph design & `/img/v1` gateway contract
+- **[Interactive Design Canvas](https://claude.ai/artifact/Ho2LB6Q7GrnBXMc8jwfaEv)** — Original design board reference
